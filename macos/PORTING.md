@@ -1,0 +1,362 @@
+# 从 Windows 到 macOS：Clipline 移植笔记
+
+本文记录三件事：原版做了什么（功能 / 交互 / 结构），移植时每个能力换成了什么，以及哪些地方**必须**按 macOS 的规矩改。代码在 `Sources/Clipline/`，跑法见 [README.md](README.md)。
+
+---
+
+## 1. 原项目分析
+
+### 1.1 一句话与四条原则
+
+复制过的文字和图片挂在屏幕顶边的一根绳上；指针顶到顶边中部，绳子垂下；移开就收起。不做剪贴板管理器式的"大窗口 + 搜索框"，只做一层随用随走的临时晾绳。
+
+四条不妥协的原则（README 与 DESIGN 都写明）：
+
+1. **零网络**：没有账号、没有遥测、没有云同步，代码里不存在联网路径。
+2. **绝不抢焦点**：怎么点、怎么拖，都不改变当前前台应用，正在打字的地方不被打断。
+3. **尊重系统隐私开关**：标记为"不要记录"的内容一律不入绳；密码管理器默认排除；拿不准就不收。
+4. **用完即清**：文字历史默认随进程退出清空，图片落临时目录、退出即删。
+
+这四条直接决定了技术选型：必须能拿到"非激活的置顶透明窗口"、能读写系统剪贴板、能把内容拖给任意第三方应用。
+
+### 1.2 功能清单（M0 spike 实际做到的部分）
+
+| 功能 | 行为细节 |
+|---|---|
+| 复制即上绳 | 监听系统剪贴板；文字与图片都收；最新一张挂在最右边 |
+| 启动即读 | 进程启动先读一次当前剪贴板，走同一条隐私闸门与去重路径 |
+| 去重 | 与历史内容指纹相同则不新增 |
+| 容量 | 12 项 LRU，超出挤掉最左边最旧的一张 |
+| 滚动 | 绳宽装不下的卡片悬在窗外，滚轮沿绳滑动取回；出绳渐隐且不可点 |
+| 单击 | 复制回剪贴板，前台应用不变 |
+| 双击 | 复制 + 向原前台应用注入 `Ctrl+V`；注入失败静默退化为"只复制" |
+| 拖出 | 文字给纯文本，图片给位图 + 文件 URL，可拖进聊天窗/文件夹/桌面 |
+| 顶边呼出 | 指针进入顶边中间 1/3（上限 900 DIP）→ 弹性垂下；移开 → 收起 |
+| 绳头锚点 | 工作区宽度 2/3 处一个 34×50 的拉绳，可悬停、可点击，不抢焦点 |
+| 首次引导 | 绳头下方一个小气泡，首次成功展开后永久消失 |
+| 托盘 | 左键开关，右键菜单：开关 / 下拉绳（勾选）/ 使用小 tips / 中英 / 退出 |
+| 热键 | `Ctrl+Alt+T` 开关、`Ctrl+Alt+L` 开关绳头、`Ctrl+Alt+Shift+Q` 退出 |
+| 说明面板 | 托盘"使用小 tips"，右下角弹出，点一下或 12 秒后收起 |
+| 双语 | 中文 / English，菜单里各带勾选，选择落盘 |
+| 隐私闸门 | 剪贴板标记格式 + 密码管理器前台进程 + 剪贴板 owner 三重判定 |
+| 单实例 | 命名 Mutex，第二个实例直接退出 |
+
+### 1.3 界面与交互
+
+**视觉结构**（数值全部来自源码常量）：
+
+- 绳子：一条 3 DIP 高、白色 85% 不透明的圆角横线，距屏幕顶 12 DIP，宽度 = `min(工作区×0.4, 900)`，随卡片增多变宽，但封顶在"工作区装得下"。
+- 卡片：200×132 DIP，圆角 8，1 DIP 边线 `#C9AE86`，牛皮纸渐变 `#FDF7EA → #F8EFDA → #F1E2C4`（约 97% 不透明），墨色字 `#332211`，投影 0.28 不透明度、模糊 14、偏移 2。
+- 夹子：34×21.5 DIP 的金属银晾衣夹，横跨绳线，只让下缘 1/4 压在便签上。
+- 排布：卡片间距 20，左右留白 32，面板高 180（18 线位 + 132 卡 + 30 阴影）。
+- 文字卡与图片卡**同宽**（原版早期 320/200 高低错落，后来统一成 200）。
+- 面板整体透明，只有绳、卡片、夹子可见。
+
+**交互状态机**：
+
+```
+             指针进入顶边中间 1/3                指针离开卡片区域
+   [收起] ──────────────────────────▶ [展开] ──────────────────────▶ [收起]
+      ▲      弹性下落 420ms，卡片依次轻摇           收起 200ms（ease-in）
+      │                                   │
+      └──────── 热键 / 托盘 / 绳头 ◀───────┘（手动打开有 2.5s 宽限，防立刻收起）
+```
+
+- 32ms 轮询光标位置（不用全局鼠标钩子：全系统输入延迟不可接受）。
+- 展开时若前台是全屏应用或远程桌面，抑制触发。
+- 单击只写剪贴板；双击写剪贴板后注入 `Ctrl+V`；拖动走 OLE 拖放。
+- 右键卡片：复制 / 从绳上取下。
+
+### 1.4 项目结构
+
+原版是一个 WPF 单工程（`spike/SpikeLine/`），18 个文件，按"窗口 / 捕获 / 投递 / 系统"切分，没有 MVVM 框架、没有第三方 UI 库：
+
+```
+spike/SpikeLine/
+├─ Program.cs            入口；--selftest / --render-preview / --paste-gate 等自检模式；单实例
+├─ LineWindow.cs         绳子窗口：布局、容量、滚动、动画、热键、WndProc
+├─ CardView.cs           卡片：牛皮纸配色、夹子、点击/双击/拖出/右键菜单
+├─ Anchor.cs             绳头锚点、引导气泡、onboarded 标记
+├─ HotZone.cs            32ms 光标轮询 + 展开/收起状态机
+├─ Zone.cs               顶边几何：触发区、绳宽、命中判定
+├─ ClipboardWatcher.cs   AddClipboardFormatListener、序列号闸门、去重、图片落盘
+├─ PrivacyGate.cs        敏感格式 / 进程白名单
+├─ Delivery.cs           复制、SendInput 直贴、拖放 DataObject
+├─ Tray.cs               Shell_NotifyIcon、菜单、手工像素画图标
+├─ TipsPanel.cs          使用小 tips 面板
+├─ Strings.cs            中英文案表
+├─ SpikeItem.cs          条目模型
+├─ Native.cs             P/Invoke 声明
+├─ Log.cs                本地日志
+├─ ClipboardProducer.cs  自检用的"外部进程写剪贴板"helper
+├─ SpikeLine.csproj      net10.0-windows / UseWPF
+└─ app.manifest          PerMonitorV2 DPI
+```
+
+依赖方向很干净：`Program` 装配 → `LineWindow` 管呈现 → `ClipboardWatcher` 产出条目 → `Delivery` 消费；`Native` 只被上面几层调用，不含业务。这个切分在移植时**原样保留**，所以下面的文件对照基本是一对一。
+
+---
+
+## 2. 技术选型：为什么是 Swift + AppKit
+
+原版选 WPF 的理由不是"界面好看"，而是"四个核心难点全是 Win32 系统集成"：非激活透明遮罩、原生 OLE 拖出、剪贴板链、Shell 托盘。macOS 上对应的四个难点同样全是系统集成：
+
+| 难点 | macOS 的答案 |
+|---|---|
+| 非激活置顶透明窗口 | `NSPanel(.nonactivatingPanel)` + `canBecomeKey=false` + `level=.statusBar` |
+| 剪贴板监听 | `NSPasteboard.changeCount` 轮询（系统没有变更通知） |
+| 拖出到任意应用 | `NSDraggingSession` + `NSPasteboardItem` |
+| 常驻入口 | `NSStatusItem` |
+
+AppKit 对这四件事都是一等公民。没有选：
+
+- **SwiftUI**：拿不到"不激活但可交互"的窗口控制，`Window` 会激活 App；拖出与自绘卡片也受限。
+- **Electron / Tauri**：常驻内存与体积不适合一个背景小工具；非激活面板与拖出仍需手写原生层。
+- **Flutter**：桌面端窗口遮罩、点击穿透、拖出是长期弱项。
+
+结论：**Swift 5.9 语法 / SwiftPM 构建 / AppKit + 少量 CoreGraphics + Carbon 热键**，不引入任何第三方依赖。
+
+---
+
+## 3. 能力映射表（Win32 → AppKit）
+
+| 能力 | Windows 实现 | macOS 实现 | 备注 |
+|---|---|---|---|
+| 置顶透明窗口 | `WindowStyle=None` + `AllowsTransparency` + `Topmost` | `borderless` + `isOpaque=false` + `backgroundColor=.clear` + `level=.statusBar` | 面板层级高于普通窗口、低于菜单弹出层 |
+| 不抢焦点 | `WS_EX_NOACTIVATE` + `WM_MOUSEACTIVATE → MA_NOACTIVATE` | `.nonactivatingPanel` + `canBecomeKey/canBecomeMain=false` + `acceptsFirstMouse=true` | 点击卡片后 `frontmostApplication` 不变 |
+| 顶边热区 | `GetCursorPos` 32ms | `NSEvent.mouseLocation` 32ms | 都不用全局钩子 |
+| 顶边几何 | 显示器工作区 `rcWork` | `NSScreen.visibleFrame` | 菜单栏下沿 = `visibleFrame.maxY` |
+| 剪贴板监听 | `AddClipboardFormatListener` / `WM_CLIPBOARDUPDATE` | `NSPasteboard.changeCount` 200ms 轮询 | 系统无变更通知，轮询是标准做法 |
+| 序列号闸门 | `GetClipboardSequenceNumber` | `changeCount` | 批量复制时多次通知塌成一次读取 |
+| 自写抑制 | `GetClipboardOwner()` 比对自身 HWND | 写入后记录 `changeCount`，下次轮询命中即跳过 | macOS 没有 owner API |
+| 隐私标记 | `Clipboard Viewer Ignore` / `CanIncludeInClipboardHistory` | `org.nspasteboard.ConcealedType` / `TransientType` / `AutoGeneratedType` / `com.agilebits.onepassword` 等 | nspasteboard.org 的事实标准 |
+| 密码管理器 | 进程名匹配 | 前台应用 / 剪贴板来源的 bundle id 匹配 | 更稳，不受本地化名字影响 |
+| 复制 | `Clipboard.SetDataObject` | `clearContents()` + `setString/setData` | 图片同时给 PNG 与 TIFF |
+| 直贴 | `SendInput(Ctrl+V)`，`INPUT` 必须 40 字节 | `CGEvent(keyboardEventSource:virtualKey:9)` + `.maskCommand` | 需辅助功能授权；安全输入时降级 |
+| 拖出 | `DragDrop.DoDragDrop` + `DataObject` | `beginDraggingSession` + `NSPasteboardItem` | 图片给 PNG/TIFF/fileURL |
+| 托盘 | `Shell_NotifyIcon` + 手绘 HICON | `NSStatusItem` + 模板图（template image） | 模板图自动适配明暗菜单栏 |
+| 全局热键 | `RegisterHotKey` | Carbon `RegisterEventHotKey` | 唯一不需要辅助功能授权的全局热键通道 |
+| 单实例 | 命名 Mutex | `flock(LOCK_EX|LOCK_NB)` 文件锁 | 不依赖 bundle id，CLI 跑也成立 |
+| 窗口下落动画 | `DoubleAnimation` + `ElasticEase` | 60fps `Timer` 驱动 `setFrameOrigin` + 自定义 `elasticOut` | 一次回弹，420ms |
+| 卡片轻摇 | `RotateTransform` 关键帧，绕顶边中点 | `CAKeyframeAnimation("transform.rotation.z")`，图层锚点钉在卡片顶边中点 | -2.4° → 1.5° → -0.8° → 0 |
+| SVG 素材 | `Geometry.Parse`（WPF path 语法） | 自写 SVG path → `CGPath` | 晾衣夹、拉绳素材与 Windows 版同源 |
+| 投影 | 预烘一张共享阴影位图 | `NSShadow` 直接画 | macOS 的图层合成不吃这份内存 |
+| 配置/日志 | `%LOCALAPPDATA%\CliplineSpike\` | `~/Library/Application Support/Clipline/` | 语言、引导标记、日志、锁文件 |
+
+---
+
+## 4. 关键文件变更
+
+### 4.1 删除 / 新增
+
+| 原文件 | 处理 | 原因 |
+|---|---|---|
+| `Native.cs`（13KB P/Invoke） | **删除** | AppKit 直接提供窗口、光标、剪贴板、拖放、托盘能力，不再需要手写 Win32 声明 |
+| `ClipboardProducer.cs` | 合并进 `main.swift` 的 `--helper-copy` 分支 | 自检仍需要一个独立进程写剪贴板 |
+| `HotZone.cs` / `Zone.cs` / `SpikeItem.cs` / `Strings.cs` / `Log.cs` | 一对一保留 | 纯逻辑，和平台无关 |
+| — | **新增** `SVGPath.swift` | macOS 没有 `Geometry.Parse`，需要把原版内嵌的 path 字符串解析成 `CGPath` |
+| — | **新增** `LineModel.swift` | 把 LRU 从窗口里拆出来，便于无头自检 |
+| — | **新增** `PreviewRenderer.swift` / `SelfTest.swift` | 对应原版的 `--render-preview` / `--selftest`，用于无 GUI 验证 |
+| — | **新增** `scripts/build-app.sh` / `Packaging/Info.plist` | SwiftPM 只产可执行文件，`.app` 需要手工组装 + 签名 |
+| — | **新增** `AccessPermissions.swift` | Windows 的 `UIAccess`/`SendInput` 不需要"授权对象"概念，macOS 的 TCC 需要：统一管查询、轮询、清除失效记录、识别"二进制被替换" |
+| — | **新增** `scripts/setup-signing-cert.sh` | ad-hoc 签名会让 TCC 把 cdhash 当身份，重编译即失效；脚本造一把永久自签证书，让指定要求跨编译稳定 |
+| — | **新增** `LaunchAtLogin.swift` | 原版靠"启动文件夹快捷方式"；macOS 13+ 用 `SMAppService.mainApp`，注册项落在「登录项」里可被用户管理 |
+| — | **新增** `scripts/make-icon.swift` / `Packaging/AppIcon.icns` | 原版没做图标（M0）；这里按 app 内的牛皮纸 + 晾衣夹语言画了一套 10 个尺寸 |
+| — | **新增** `scripts/install.sh` | 安装到 /Applications，Spotlight / 启动台可搜到；`LSUIElement` 的 app 不放标准位置就等于找不到 |
+
+### 4.2 逐文件对照
+
+| Windows | macOS | 改了什么 |
+|---|---|---|
+| `Program.cs`（入口 + 5 种自检模式） | `main.swift` + `AppDelegate.swift` | 入口只留 CLI 分支、单实例、`NSApplication` 启动；装配与事件接线搬到 AppDelegate。`--paste-gate` 移除（macOS 的注入不需要"抢前台"这套半自动门禁），新增 `--demo` / `--dump-panel` |
+| `LineWindow.cs`（绳子窗口 484 行） | `LinePanel.swift` | `Window` → `NSPanel`；`Canvas` + `Canvas.SetLeft` → 子视图 + 手工 frame；`DoubleAnimation` → Timer 动画；`WM_MOUSEWHEEL` → `scrollWheel(with:)`；`RegisterHotKey` 移到 `HotKeyCenter`。**布局公式逐行照搬**（容量、绳宽、居中、溢出滚动、90pt 渐隐） |
+| `CardView.cs`（卡片 + 牛皮纸） | `CardView.swift` + `CardPainter.swift` | 拆成"交互视图"与"纯绘制"两层：绘制层同时被预览渲染器复用。`DropShadowEffect` → `NSShadow`；`DoDragDrop` → `beginDraggingSession`；右键 `ContextMenu` → `NSMenu.popUp`；命中测试改为只认卡片本体（阴影留白不吃点击） |
+| `CardView.BuildClothespin` + `KraftPaper` | `CardPainter.swift` | 同一套配色与几何常量；夹子/拉绳改为 `CGPath` + `CGGradient` 绘制 |
+| `Anchor.cs`（绳头 + 气泡） | `CordPanel.swift` | `GhostWindow` 的"点击穿透 / 可点不可激活"两种形态 → 两个 `NSPanel`；悬停用 `NSTrackingArea`；引导标记路径改为 Application Support |
+| `HotZone.cs` | `HotZone.swift` | 轮询源换成 `NSEvent.mouseLocation`；新增 macOS 适配：菜单栏隐藏/全屏时 350ms 停留判定 |
+| `Zone.cs` | `Zone.swift` | `MONITORINFOEX.rcWork` → `NSScreen.visibleFrame`；触发区、绳宽公式不变 |
+| `ClipboardWatcher.cs` | `ClipboardWatcher.swift` | `WM_CLIPBOARDUPDATE` → 200ms `changeCount` 轮询；图片 `BitmapSource` → `NSBitmapImageRep` 写 PNG；指纹改用 SHA-256 |
+| `PrivacyGate.cs` | `PrivacyGate.swift` | Windows 格式标记 → nspasteboard 标记；进程名 → bundle id + 应用名兜底 |
+| `Delivery.cs` | `ClipboardWriter.swift` | `SetDataObject` → `NSPasteboard`；`SendInput` → `CGEvent`；新增 `AXIsProcessTrusted` 检测与 `IsSecureEventInputEnabled` 降级 |
+| `Tray.cs` | `StatusItemController.swift` | `Shell_NotifyIcon` + 手绘 HICON → `NSStatusItem` + 模板图；左键/右键分流用 `sendAction(on:)` + `NSApp.currentEvent` |
+| `TipsPanel.cs` | `TipsPanel.swift` | 文案测量改为 `boundingRect` 后逐行绘制；新增 `ToastPanel`（直贴降级提示） |
+| `Strings.cs` | `Strings.swift` | 文案表保留；`Lang.Changed` 事件 → `NotificationCenter`；新增辅助功能一条 |
+| `SpikeItem.cs` | `ClipItem.swift` | 加图片像素尺寸，等宽字体判定补充 Shell / SQL / `func` 等信号 |
+| `Log.cs` | `Log.swift` | 串行队列追加写文件，`CLIPLINE_VERBOSE=1` 时同步输出 stderr |
+| `SpikeLine.csproj` | `Package.swift` | 目标 `macOS 13+`，链接 AppKit / Carbon / ApplicationServices |
+| `app.manifest`（PerMonitorV2） | `Packaging/Info.plist` | `LSUIElement=true`（无 Dock 图标）、`LSMinimumSystemVersion=13.0`、bundle id `com.clipline.mac` |
+
+### 4.3 三个值得单说的实现细节
+
+**① 非激活面板不是加个样式就行。** `NSPanel` 要同时满足：`.nonactivatingPanel`、`canBecomeKey=false`、`canBecomeMain=false`、`acceptsFirstMouse=true`，并且用 `orderFrontRegardless()` 而不是 `makeKeyAndOrderFront`。少一个，第一次点击就会被系统当成"激活这个 App"吞掉。
+
+**② `NSBezierPath(cgPath:)` 要 macOS 14。** 目标是 13，所以夹子与拉绳的填充/描边直接走 `CGContext`；顺带发现 `NSGradient.draw(in:)` 在 `CGContext` 裁剪下画不出来，改用 `CGGradient` + `drawLinearGradient`。
+
+**③ 拖出时"文字只对纯文本目标有效"的原版限制依旧存在。** 图片给了 PNG/TIFF/fileURL 三种表示，落 Finder、聊天窗都能成；文字只给 `.string`，这是接收方的能力问题，不是本程序的。
+
+---
+
+## 5. 权限与兼容性
+
+### 5.1 辅助功能（TCC）
+
+- **用在哪**：只有"双击直贴"需要——用 `CGEvent` 合成一次 `⌘V`。单击复制、拖出、热键、菜单都不需要。
+- **怎么判**：`AXIsProcessTrusted()`；首次双击失败时调用 `AXIsProcessTrustedWithOptions(prompt: true)`，这是用户明确表达"我要直贴"的时刻，弹系统授权框不突兀。
+- **不给怎么办**：只复制，并弹一个 2.6 秒的 toast；菜单里的「授予辅助功能权限…」直接跳系统设置。绝不出现"内容进了剪贴板但用户以为贴上了"。
+- **签名的坑（本移植最容易踩的一个）**：TCC 是按「指定要求」认程序的。ad-hoc 签名时 `codesign -d -r-` 只会给出 `cdhash H"…"`——等于拿二进制哈希当身份证，重新编译一次就换了个"人"，旧授权失效；偏偏系统设置里那条旧记录还在、开关还亮着，于是表现成"我明明勾了却不管用"，而且系统会反复弹授权框、点进去却发现已经开着。
+  两级处理：
+  1. `scripts/setup-signing-cert.sh` 造一把本地自签证书（放在专用钥匙串里，密码脚本自定，全程无需交互），之后指定要求变成 `identifier "com.clipline.mac" and certificate root = H"…"`，**跨编译不变**，授权一次管到底。
+  2. 已经踩坑的机器：菜单栏「清除失效的辅助功能授权…」跑一次 `tccutil reset Accessibility com.clipline.mac`，把按 cdhash 记的旧账扫掉，再重新授一次即可。
+- **授权不回溯到运行中的进程**：TCC 查的是进程启动时那份签名。产物被替换过时，重新勾也救不了当前进程——`AccessPermissions.binaryReplacedSinceLaunch` 靠比对启动时与当前的可执行文件指纹（大小 + mtime）识别这种状态，菜单栏随之出现「重新启动 Clipline」，双击失败的 toast 也会改口说"程序已更新"。
+- **授权变更无通知**：macOS 不发 TCC 变更事件，所以授权引导之后用 1 秒一次的轮询确认结果，查到就提示"已授权，现在双击就能直贴"，避免用户以为必须重启。
+- **正式分发**：仍需 Developer ID + 公证，`Packaging/Info.plist` 已就绪。
+
+### 5.2 不需要的权限
+
+- 屏幕录制：不截图、不录屏，`--dump-panel` 渲染的是自己的视图层级。
+- 网络：零网络，无 `URLSession`。
+- 输入监控（Input Monitoring）：全局热键走 Carbon，不装 `NSEvent` 全局键盘监听。
+
+### 5.3 沙盒
+
+**不启用 App Sandbox**。理由：直贴要向任意前台应用注入按键、拖出要把临时文件交给任意应用；沙盒下这两条都要额外授权且行为不稳定。分发形态是"拖进 Applications 的免安装 app"，不走 App Store。
+
+### 5.4 系统行为适配
+
+| 场景 | 处理 |
+|---|---|
+| 菜单栏可见 | 触发区 = 菜单栏中间 1/3；绳子挂在菜单栏下沿，**不覆盖菜单栏**，不抢菜单点击 |
+| 菜单栏自动隐藏 / 全屏 | 触发区退化为屏幕顶边，停留阈值 120ms → 350ms，避免"叫菜单栏"时误触发 |
+| 安全键盘输入（密码框） | `IsSecureEventInputEnabled()` → 只复制，不注入 |
+| 多屏 | 绳子出现在鼠标所在屏；绳头固定在主屏（与原版 M0 一致） |
+| 全屏 Space | `collectionBehavior` 含 `.canJoinAllSpaces` / `.fullScreenAuxiliary`，必要时可覆盖全屏应用 |
+| 刘海屏 | 用 `visibleFrame.maxY` 取菜单栏下沿，不写死 24/30pt |
+| Intel Mac | 支持 `--universal` 产出 x86_64 + arm64；macOS 27 工具链会提示 x86_64 已弃用，但链接可通过 |
+
+### 5.5 坐标翻转：一个真踩过的坑
+
+原版用 `Geometry.Parse` 把 SVG path 塞进 WPF 的 `Path.Data`，坐标系是 y 轴向下；`SVGPath.fitted(_:in:)` 负责把它映射到 AppKit 的 y 轴向上空间，所以内部做了一次 y 翻转（`d: -scale`，且锚在 `rect.maxY`）。
+
+推论：**所有调用 `fitted` 的视图都不能是 `isFlipped = true`**，否则 AppKit 先把 CTM 翻一次、`fitted` 再翻一次，净效果是上下镜像。移植初期 `CordView` 恰好写了 `isFlipped = true`，于是屏幕上的绳头变成"圆环在上、绳子垂在下面"，像只倒挂的气球——而离屏预览（`NSImage(flipped: false)`）却是对的，光看预览发现不了。
+
+`--dump-cord <png>` 就是为了这类问题加的：对真实运行的 `CordView` 调 `cacheDisplay`，顶上补一条菜单栏下沿参考线，一眼判断朝向。
+
+### 5.6 兼容性基线
+
+- 最低系统：**macOS 13.0**（Ventura）。用到的 API 都在这条线以下；避开 macOS 14 才有的 `NSBezierPath(cgPath:)`。
+- 编译：Swift 6.4.2 / Command Line Tools（无需完整 Xcode）。
+- 架构：arm64 默认；`--universal` 可出通用包。
+- 依赖：零第三方包。
+
+---
+
+## 6. 构建与运行验证
+
+以下都是本机（macOS 27.2.1 / Swift 6.4.2 / Apple Silicon）实际跑出来的。
+
+### 6.1 编译
+
+```
+$ swift build --disable-sandbox
+Build complete! (26.66秒)
+```
+
+> 本机的沙箱终端里 SwiftPM 的 manifest 沙箱会报 `sandbox-exec: Operation not permitted`，所以加了 `--disable-sandbox`；`scripts/build-app.sh` 会先正常构建，失败才退回这个开关。
+
+### 6.2 无头自检（剪贴板链路）
+
+```
+$ ./.build/debug/Clipline --selftest
+selftest PASS captures=1 rejections=1 selfWrites=1 duplicates=1 lruEvictions=1 cards=12
+```
+
+日志逐条对应：
+
+```
+R7 captured text len=31 "clipline selftest 普通复制 EA8A8AB0" total=1
+R7 BLOCKED marker type present: org.nspasteboard.ConcealedType source=update
+R7 self-write ignored changeCount=5 captures=1
+R7 duplicate skipped text[4b7e1cdc…]
+selftest RESULT PASS baseline=true gate=true selfWrite=true duplicate=true lru=true
+```
+
+覆盖：外部复制入绳、隐私标记拦截、自写抑制、去重、第 13 张挤掉第 1 张。
+
+### 6.3 离屏出图（视觉）
+
+```
+$ ./.build/debug/Clipline --render-preview /tmp/clipline-preview.png
+render-preview → /tmp/clipline-preview.png
+```
+
+980×300 @2x，左侧白底、右侧深灰，能同时看清明暗桌面下的对比度；牛皮纸渐变、边线、投影、银夹、白色绳线、拉绳都在位。
+
+### 6.4 真实窗口（布局与层级）
+
+```
+$ ./.build/debug/Clipline --demo --quit-after 3000 --dump-panel /tmp/panel.png
+G2 reveal manual=true screen=内建视网膜显示器 frame=(120.0, 902.0, 1144.0, 180.0) visible=5
+demo card[0] frame=(12.0, 10.0, 240.0, 172.0) anchor=(0.5, 0.8837) position=(132.0, 162.0)
+demo card[4] frame=(892.0, 10.0, 240.0, 172.0) anchor=(0.5, 0.8837) position=(1012.0, 162.0)
+demo windows=["Clipline.LinePanel visible=true frame=(120.0, 690.0, 1144.0, 180.0)", …]
+```
+
+可以核对：工作区 1384×870，5 张卡 → 面板宽 1144、居中 x=120、顶边贴 `visibleFrame.maxY=870`；每张卡 240×172（含 20pt 阴影留白），锚点 0.8837 正好是卡片顶边中点（夹子位置），图层 position 与 frame 一致，说明轻摇会绕夹子转而不是绕卡片中心转。
+
+### 6.5 打包与真实启动
+
+```
+$ ./scripts/setup-signing-cert.sh
+  1) A722FB99C0BD5569624E82E9308B4A37A93A568F "Clipline Dev" (CSSMERR_TP_NOT_TRUSTED)
+$ ./scripts/build-app.sh --universal
+Build complete! (5.07秒)
+==> 签名（证书：Clipline Dev）
+dist/Clipline.app: valid on disk
+dist/Clipline.app: satisfies its Designated Requirement
+==> 当前指定要求（TCC 认身份的依据）
+designated => identifier "com.clipline.mac" and certificate root = H"a722fb99…"
+$ lipo -archs dist/Clipline.app/Contents/MacOS/Clipline
+x86_64 arm64
+$ open dist/Clipline.app    # 菜单栏出现图标，常驻
+$ ./dist/Clipline.app/Contents/MacOS/Clipline --selftest
+selftest PASS captures=1 rejections=1 selfWrites=1 duplicates=1 lruEvictions=1 cards=12
+```
+
+`CSSMERR_TP_NOT_TRUSTED` 是预期的：这把证书没有走 Apple 的信任链，只用来给本机产物一个**稳定身份**，TCC 校验的是指定要求本身，不需要链可信。对比 ad-hoc 构建的 `designated => cdhash H"…"` 就能看出差别——后者每次编译都变。
+
+启动日志里 `hotkey Ctrl+Alt+T/L/Shift+Q registered` 三条全为成功，`NSStatusBarWindow visible=true` 说明菜单栏图标已挂上，`CordPanel` 位于 `(905, 820, 34, 50)`（工作区 2/3 处、菜单栏下沿）。
+
+### 6.6 绳头朝向
+
+```
+$ ./dist/Clipline.app/Contents/MacOS/Clipline --dump-cord /tmp/cord.png --quit-after 2500
+cord dump → /tmp/cord.png size=102x150 flipped=false
+```
+
+导出的是真实 `CordView` 的绘制结果，顶部自带菜单栏下沿参考线：绳线从顶边垂下、圆环挂在末端。日志里的 `flipped=false` 顺带把 5.5 那个坑钉住——这行要是变成 `true`，说明有人又把它改回翻转坐标系了。
+
+### 6.7 尚未验证的部分
+
+这些需要人对屏幕操作，命令行环境（无屏幕录制权限）替代不了：
+
+- 单击卡片后前台应用是否真的不变（代码已记录 before/after bundle id 到日志，可人工核对）
+- 双击直贴的端到端效果（需要先在系统设置里勾选辅助功能）
+- 把图片拖进微信 / Finder / 备忘录
+- 菜单栏左键/右键、系统托盘区图标折叠后的表现
+- 多显示器与刘海屏实机
+
+---
+
+## 7. 与原版的差距 / 后续
+
+对齐的是原版 **M0（spike）** 的能力边界，所以以下同样没做：
+
+- 设置窗口（触发区、容量、快捷键可改）
+- 历史持久化（SQLite + 加密）、Pin、撤销栈
+- 截图 / 录屏目录监听
+- 多屏绳头、拖文件到顶边挂绳
+- 安装包与 Developer ID 签名、公证（本机自用已由 `scripts/setup-signing-cert.sh` 覆盖）
+
+App 图标已补：`scripts/make-icon.swift` 按 app 内的牛皮纸 + 晾衣夹语言画 10 个尺寸，产物 `Packaging/AppIcon.icns`；菜单栏那一枚是代码画的模板图（`StatusItemController.makeIcon`）。
+
+下一步优先级建议：**先做设置窗口与快捷键可改**（热键冲突是 macOS 上最容易遇到的第一个抱怨），再补历史持久化。
