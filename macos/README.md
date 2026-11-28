@@ -1,8 +1,6 @@
 # Clipline · 剪贴板晾衣绳（macOS）
 
-> Clipboard, hung on a line.
-
-复制过的文字和图片，挂在屏幕顶边（菜单栏下沿）的一根绳上。鼠标顶到菜单栏中间，绳子垂下来；移开，绳子收起 —— 桌面干干净净，像什么都没发生过。
+将复制过的文字和图片固定在屏幕顶边（菜单栏下沿），不会被下一次复制冲掉，随时取用。鼠标移到菜单栏中间或按快捷键展开：单击复制回剪贴板，双击直接粘贴到当前输入框，图片可以拖进聊天窗口或文件夹。移开鼠标后自动收起。
 
 这是 [Clipline](https://github.com/JieJingKe/clipline)（Windows / WPF）的 macOS 移植：**交互、卡片形态、操作路径与原版一致**，底层从 WPF + Win32 换成 Swift + AppKit。移植决策与逐文件对照见 [PORTING.md](PORTING.md)。
 

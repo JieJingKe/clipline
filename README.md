@@ -1,10 +1,10 @@
 # Clipline · 剪贴板晾衣绳
 
-**Clipboard, hung on a line.**
+**将复制过的文字和图片固定在屏幕顶边，随时取用。**
 
-复制过的文字和图片，就挂在屏幕顶边的一根绳上。鼠标顶上去，绳子垂下来；移开，绳子收起——桌面干干净净，像什么都没发生过。
+剪贴板一次只存一条内容，复制新的就会把旧的冲掉。Clipline 把复制过的文字和图片固定在屏幕顶边：鼠标移到顶边或按快捷键展开，单击复制回剪贴板，双击直接粘贴到当前输入框，图片可以拖进聊天窗口或文件夹。不用时自动收起。
 
-*Everything you copy gets hung on a clothesline strung along the top edge of the screen. Push the cursor up and the line drops down with your notes; move away and it's gone — no window, no panel, no clutter. That's the whole trick, really.*
+*The clipboard holds one item at a time, and the next copy overwrites it. Clipline pins copied text and images to the top edge of the screen: move the cursor there or press a hotkey to open, click to copy back, double-click to paste at the cursor, and drag images into a chat window or a folder. It folds away when you're not using it.*
 
 ---
 
