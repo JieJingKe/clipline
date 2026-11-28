@@ -18,7 +18,17 @@
 - **菜单栏与热键** —— 免安装，也能随时收起、随时退出；忘了怎么用，菜单里有"使用小 tips"
 - **中文 / English** —— 菜单栏一键切换，而且记得你的选择
 
-## 快速开始
+## 下载与安装
+
+[下载 macOS 版](https://github.com/JieJingKe/clipline/releases/download/v0.1.0/Clipline-0.1.0-macos-universal.zip)（macOS 13+，Apple Silicon 和 Intel 通用）。
+
+1. 解压下载的 zip，把 `Clipline.app` 拖进「应用程序」。
+2. 首次打开如果提示无法验证开发者：右键 `Clipline.app` →「打开」→ 再点「打开」。如果仍被拦截，到「系统设置 → 隐私与安全性」底部点「仍要打开」。
+3. 启动后没有 Dock 图标，看屏幕右上角的菜单栏图标。把鼠标移到**菜单栏中间**，或者按 `⌃⌥T` 展开。
+
+只有「双击卡片直接粘贴」需要辅助功能权限，按弹窗提示授权一次即可；单击复制、拖出和快捷键都不需要。
+
+## 从源码构建
 
 需要 macOS 13+ 和 Xcode Command Line Tools（`xcode-select --install`）。
 

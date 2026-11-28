@@ -10,22 +10,17 @@
 
 ## 下载 · Download
 
-**Windows**：从 [Latest release](https://github.com/JieJingKe/clipline/releases/latest) 下载 `Clipline-0.1.0-win-x64.zip`，解压，双击 `CliplineSpike.exe`，完事。免安装，也不改系统设置；哪天不想用了，把文件夹一删就干净了。它是未签名的早期版本，Windows 可能会提示"未知发布者"，属正常现象。
+**Windows**：[下载 Windows 版](https://github.com/JieJingKe/clipline/releases/download/v0.1.0/Clipline-0.1.0-win-x64.zip)，解压，双击 `CliplineSpike.exe`，完事。免安装，也不改系统设置；哪天不想用了，把文件夹一删就干净了。它是未签名的早期版本，Windows 可能会提示"未知发布者"，属正常现象。
 
-**macOS**：暂时没有安装包，需要从源码构建（macOS 13+，装有 Xcode 命令行工具即可）：
+**macOS**：[下载 macOS 版](https://github.com/JieJingKe/clipline/releases/download/v0.1.0/Clipline-0.1.0-macos-universal.zip)（macOS 13+，Apple Silicon 和 Intel 通用），解压后把 `Clipline.app` 拖进「应用程序」。
 
-```sh
-git clone https://github.com/JieJingKe/clipline.git
-cd clipline/macos
-./scripts/build-app.sh --universal   # 产出 dist/Clipline.app
-open dist/Clipline.app
-```
+首次打开如果提示无法验证开发者，右键 `Clipline.app` →「打开」→ 再点「打开」；如果仍被拦截，到「系统设置 → 隐私与安全性」底部点「仍要打开」。启动后没有 Dock 图标，控制入口在屏幕右上角的菜单栏。
 
 第一次双击直贴时，macOS 会要求「辅助功能」授权，按提示打开即可。macOS 上的权限说明和常见问题见 [macos/README.md](./macos/README.md)。
 
-*Windows: grab `Clipline-0.1.0-win-x64.zip` from [Latest release](https://github.com/JieJingKe/clipline/releases/latest), unzip it, double-click `CliplineSpike.exe`, done. Nothing is installed and no system settings are touched — deleting the folder is a perfectly good uninstall. It's an unsigned early build, so Windows may warn about an "unknown publisher"; that's expected.*
+*Windows: [download the Windows build](https://github.com/JieJingKe/clipline/releases/download/v0.1.0/Clipline-0.1.0-win-x64.zip), unzip it, double-click `CliplineSpike.exe`, done. Nothing is installed and no system settings are touched — deleting the folder is a perfectly good uninstall. It's an unsigned early build, so Windows may warn about an "unknown publisher"; that's expected.*
 
-*macOS: no installer yet — build from source with the commands above (macOS 13+ and Xcode Command Line Tools required). The first time you double-click to paste, macOS asks for Accessibility access; allow it once and you're set. Details in [macos/README.md](./macos/README.md).*
+*macOS: [download the macOS build](https://github.com/JieJingKe/clipline/releases/download/v0.1.0/Clipline-0.1.0-macos-universal.zip) (macOS 13+, Apple Silicon and Intel), unzip it and move `Clipline.app` to Applications. On first launch, right-click the app and choose **Open**; if macOS still blocks it, use **System Settings → Privacy & Security → Open Anyway**. There is no Dock icon — find Clipline in the menu bar. Only double-click-to-paste needs Accessibility access. Details in [macos/README.md](./macos/README.md).*
 
 想自己编译 Windows 版的话，见 [spike/README.md](./spike/README.md)。
 
@@ -66,9 +61,9 @@ open dist/Clipline.app
 
 ## 现在做到哪了 · Where it stands
 
-**目前还在 M0 验证阶段。** 整套交互已经能跑通：顶边呼出、复制自动留底、隐私闸门、拖出到第三方应用、托盘退出——能用的部分是真能用。接下来是 M1，也就是把验证代码变成正经产品：设置窗口、历史持久化、安装包与代码签名、多显示器支持。路还长，请多包涵。
+**目前还在 M0 验证阶段。** 整套交互已经能跑通：顶边呼出、复制自动留底、隐私闸门、拖出到第三方应用、托盘退出——能用的部分是真能用。接下来是 M1，也就是把验证代码变成正经产品：设置窗口、历史持久化、正式代码签名、多显示器支持。路还长，请多包涵。
 
-**Still at M0, the spike stage.** The whole interaction works end to end — call the line out from the edge, copies keep themselves, privacy gates hold, drag-out works in real apps, and you can quit from the tray. What works, genuinely works. M1 is next: turning the spike into an actual product, with a settings window, history persistence, a signed installer, and multi-monitor support. Early days — thanks for your patience.
+**Still at M0, the spike stage.** The whole interaction works end to end — call the line out from the edge, copies keep themselves, privacy gates hold, drag-out works in real apps, and you can quit from the tray. What works, genuinely works. M1 is next: turning the spike into an actual product, with a settings window, history persistence, distribution signing, and multi-monitor support. Early days — thanks for your patience.
 
 它还有几处小脾气 · A few quirks it still has:
 
