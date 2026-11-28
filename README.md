@@ -70,6 +70,22 @@ Then: push the cursor to the **middle of the top edge**, or click the **little c
 - Tray: left-click to show or hide, right-click for the menu (language switch, **Tips**, and quit live there)
 - Whatever is already on the clipboard at launch is hung on the line; if you forget the gestures, open **Tips** from the tray menu
 
+## macOS 版 · On macOS
+
+同一套交互在 macOS 上有一份原生实现（Swift + AppKit，零第三方依赖，macOS 13+）。顶边触发落在**菜单栏中部**——macOS 的屏幕顶边归菜单栏，抢不得；其余手势、卡片形态、操作路径都与 Windows 版一致。
+
+*The same interaction ships as a native macOS build (Swift + AppKit, no third-party dependencies, macOS 13+). The trigger lives in the **middle of the menu bar**, because the top edge belongs to macOS; gestures, cards and paths otherwise match the Windows build.*
+
+```sh
+cd macos
+./scripts/build-app.sh --universal   # 产出 dist/Clipline.app（Intel + Apple Silicon 通用）
+open dist/Clipline.app
+```
+
+双击直贴需要「辅助功能」授权。建议先跑一次 `./scripts/setup-signing-cert.sh` 生成本地签名证书——否则每次重新编译，系统都会把 app 当成新程序，授权要重新勾。细节见 [macos/README.md](./macos/README.md)。
+
+*Double-click paste needs Accessibility. Run `./scripts/setup-signing-cert.sh` once first: with an ad-hoc signature every rebuild counts as a brand-new app and the grant has to be re-ticked. Details in [macos/README.md](./macos/README.md).*
+
 ## 现在做到哪了 · Where it stands
 
 **目前还在 M0 验证阶段。** 整套交互已经能跑通：顶边呼出、复制自动入绳、隐私闸门、拖出到第三方应用、托盘退出——能用的部分是真能用。接下来是 M1，也就是把验证代码变成正经产品：设置窗口、历史持久化、安装包与代码签名、多显示器支持。路还长，请多包涵。
@@ -89,6 +105,8 @@ Then: push the cursor to the **middle of the top edge**, or click the **little c
 
 - [DESIGN.md](./DESIGN.md) —— 设计文档：交互决策、技术选型、架构、风险登记表 / the design document: interaction decisions, tech choices, architecture, risk register
 - [spike/README.md](./spike/README.md) —— 验证阶段的门禁清单、实测结论与踩过的坑 / the spike notes: gate checklist, measured results, and the holes we fell into
+- [macos/README.md](./macos/README.md) —— macOS 版说明：权限、快捷键、数据目录、已知限制 / the macOS build: permissions, shortcuts, data locations, known limits
+- [macos/PORTING.md](./macos/PORTING.md) —— 移植记录：Win32 → AppKit 映射表、逐文件对照、实测结论 / the porting record: Win32 → AppKit map, file-by-file notes, measured results
 
 ## 参与 · Contributing
 
