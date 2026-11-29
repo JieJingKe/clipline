@@ -31,7 +31,7 @@ enum ClipboardWriter {
         }
 
         watcher?.noteSelfWrite(pasteboard.changeCount)
-        Log.write("copy ok item=\(item.label) (\(item.preview)) changeCount=\(pasteboard.changeCount)")
+        Log.write("copy ok item=\(item.label) (\(item.logSummary)) changeCount=\(pasteboard.changeCount)")
         return true
     }
 

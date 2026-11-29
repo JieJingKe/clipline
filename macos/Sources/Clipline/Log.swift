@@ -29,6 +29,9 @@ enum Log {
         queue.sync {
             handle?.closeFile()
             FileManager.default.createFile(atPath: target.path, contents: nil)
+            // 日志只归本人读写：即便将来日志里出现了敏感内容，
+            // 同机的其他账号也读不到。
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
             handle = try? FileHandle(forWritingTo: target)
             _ = try? handle?.seekToEnd()
         }

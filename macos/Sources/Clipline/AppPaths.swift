@@ -24,9 +24,12 @@ enum AppPaths {
 
     static func ensureSupportDirectory() {
         try? FileManager.default.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
+        // 700：同机的其他账号既进不来，也列不出里面的文件。
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: supportDirectory.path)
     }
 
     static func ensureImageDirectory() {
         try? FileManager.default.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: imageDirectory.path)
     }
 }

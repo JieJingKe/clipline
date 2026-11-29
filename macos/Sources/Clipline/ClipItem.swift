@@ -18,13 +18,17 @@ struct ClipItem: Identifiable {
 
     var display: String { text ?? "" }
 
-    var preview: String {
+    /// 日志用的摘要：**只描述类型和长度，绝不包含剪贴板正文**。
+    ///
+    /// 剪贴板里可能有密码、验证码、身份证号、私密聊天记录。
+    /// 写进日志就等于明文落盘，而且日志文件不会随进程退出消失——
+    /// 这跟"用完即清"的原则直接冲突，所以这里只能给出长度和类型。
+    var logSummary: String {
         switch kind {
         case .image:
-            return "image \(URL(fileURLWithPath: imagePath ?? "").lastPathComponent) \(pixelWidth)x\(pixelHeight)"
+            return "image \(pixelWidth)x\(pixelHeight)"
         case .text:
-            let flat = display.replacingOccurrences(of: "\n", with: "\\n")
-            return "text len=\(display.count) \"\(flat.prefix(80))\""
+            return "text len=\(display.count)"
         }
     }
 

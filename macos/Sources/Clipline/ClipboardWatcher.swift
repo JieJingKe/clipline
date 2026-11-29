@@ -86,14 +86,16 @@ final class ClipboardWatcher {
         let fingerprint = Self.fingerprint(item)
         guard seen.insert(fingerprint).inserted else {
             duplicates += 1
-            Log.write("R7 duplicate skipped \(fingerprint)")
+            // 只记条数，不记指纹：指纹是内容的哈希，低熵内容（比如 6 位数字）
+            // 可以被穷举反推，等于把原文换种方式漏出去。
+            Log.write("R7 duplicate skipped total=\(captures)")
             return
         }
 
         captures += 1
         var hung = item
         hung.label = "C\(captures)"
-        Log.write("R7 \(source == "startup" ? "startup " : "")captured \(item.preview) total=\(captures)")
+        Log.write("R7 \(source == "startup" ? "startup " : "")captured \(item.logSummary) total=\(captures)")
         onCaptured?(hung)
     }
 
@@ -137,6 +139,8 @@ final class ClipboardWatcher {
         let path = AppPaths.imageDirectory.appendingPathComponent("clip-\(imageSequence).png")
         do {
             try data.write(to: path)
+            // 图片内容同样敏感：只归本人读写。
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)
         } catch {
             Log.write("R7 image write failed: \(error.localizedDescription)")
             return nil

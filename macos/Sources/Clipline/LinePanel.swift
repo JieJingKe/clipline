@@ -151,7 +151,7 @@ final class LinePanel: NSPanel {
         let wasOpen = isOpen
         let evicted = model.hang(item)
         for old in evicted {
-            Log.write("R7 LRU evicted \(old.label) (\(old.preview))")
+            Log.write("R7 LRU evicted \(old.label) (\(old.logSummary))")
         }
 
         layoutSize()
