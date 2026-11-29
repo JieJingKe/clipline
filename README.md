@@ -6,6 +6,10 @@
 
 *The clipboard holds one item at a time, and the next copy overwrites it. Clipline pins copied text and images to the top edge of the screen: move the cursor there or press a hotkey to open, click to copy back, double-click to paste at the cursor, and drag images into a chat window or a folder. It folds away when you're not using it. Runs on both Windows and macOS.*
 
+![Clipline macOS 界面预览：上方是收起时的绳头，下方是展开后的剪贴板卡片](./macos/docs/preview.png)
+
+*macOS 界面预览：复制的内容以卡片形式排列在屏幕顶边，单击复制、双击直贴，图片可以直接拖出。*
+
 ---
 
 ## 下载 · Download
