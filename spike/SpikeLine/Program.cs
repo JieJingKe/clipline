@@ -193,7 +193,7 @@ internal static class Program
         var withIgnore = args.Contains("--with-ignore");
         var historyOptOut = args.Contains("--history-opt-out");
         var exitCode = ClipboardProducer.WriteText(text, withIgnore, historyOptOut);
-        Log.Write($"helper pid={Environment.ProcessId} exit={exitCode} ignore={withIgnore} optOut={historyOptOut} text=\"{text}\"");
+        Log.Write($"helper pid={Environment.ProcessId} exit={exitCode} ignore={withIgnore} optOut={historyOptOut} textLen={text.Length}");
         return exitCode;
     }
 

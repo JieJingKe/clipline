@@ -153,13 +153,15 @@ internal sealed class ClipboardWatcher
         if (!_seen.Add(fingerprint))
         {
             Duplicates++;
-            Log.Write($"R7 duplicate skipped {fingerprint}");
+            // 只记条数，不记指纹：指纹是内容的哈希，低熵内容（比如 6 位数字）
+            // 可以被穷举反推，等于把原文换种方式漏出去。
+            Log.Write($"R7 duplicate skipped total={Captures}");
             return;
         }
 
         Captures++;
         item.Label = $"C{Captures}";
-        Log.Write($"R7 {(startup ? "startup " : string.Empty)}captured {item.Kind} {fingerprint} owner={Native.ClipboardOwnerProcess()} total={Captures}");
+        Log.Write($"R7 {(startup ? "startup " : string.Empty)}captured {item.Kind} owner={Native.ClipboardOwnerProcess()} total={Captures}");
         Captured?.Invoke(item);
     }
 

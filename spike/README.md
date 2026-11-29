@@ -46,7 +46,7 @@ cd spike/SpikeLine
 语言：托盘菜单里勾选即实时切换（卡片文案、右键菜单、引导气泡、托盘提示全部跟着变），选择写入 `%LOCALAPPDATA%\CliplineSpike\language.txt`；没有这个文件时跟随系统界面语言（`zh` 开头 → 中文，其余 → 英文）。
 首次引导气泡：删掉 `%LOCALAPPDATA%\CliplineSpike\onboarded.flag` 即可重看。
 
-日志：`%TEMP%\clipline-spike.log`（每个动作都记录前台窗口，用于判定焦点是否被抢）。
+日志：`%TEMP%\clipline-spike.log`（每个动作都记录前台窗口，用于判定焦点是否被抢）。**日志只记条数、类型和长度（如 `text len=19`），不记剪贴板正文，也不记内容哈希**——剪贴板里可能有密码和验证码，而日志文件不会随进程退出清除。
 绳子上的内容：**启动时先把剪贴板里已有的文字/图片挂成第一张卡**（用户要求"打开软件就能看到当前内容"，而不是只收启动后的新复制），之后每次外部复制再往右挂。启动读取和常规捕获走同一条隐私闸门 + 去重路径；剪贴板里没有可入绳的内容时绳子就是空的，不塞样例卡。原来挂在绳子上的四条操作提示已移到托盘菜单的**"使用小 tips"**：点开在右下角弹出说明面板，点一下或 12 秒后自动收起，全程不抢焦点。
 
 ## 手动清单（逐项打勾）
@@ -67,7 +67,7 @@ cd spike/SpikeLine
 - [ ] **G4-e** `Ctrl+Alt+L` 实时开关细线，对比"有锚点/无锚点"两种手感
 - [x] **G4-f** ~~线比绳短~~ **已修**：触发区/细线/绳子共用 `Zone.ForMonitor(..., minWidthDip)`，日志 `anchorWidth=944 ropeWidth=944 match=True`；卡片变多时线一起变长
 - [ ] **G4-g** 复制到第 7 张（本机绳宽装得下 6 张）→ 最新一张仍完整挂在绳上、看得见；**滚轮在绳子上滚动** → 更早的便签从左侧拉回来，淡出绳外的那张点不到（收起再展开回到最新）。自动部分已验（`--selftest cards=12 visible=6` + 截图）；滚轮也已脚本复跑（`PostMessage(WM_MOUSEWHEEL)` → `R7 scroll=110 → 220 → 330`，顶到 `660/660` 不回绕，`aliveAfterWheel=True`）。**仅剩"真实鼠标悬停滚动"受 Windows「悬停滚动非活动窗口」开关影响，需人工确认一次**
-- [x] **G5-a** 外部进程复制 → 绳子最右端自动挂上新卡片：`R7 captured Text text[1937634860+len19] owner=none total=1`（自动，无需人工）
+- [x] **G5-a** 外部进程复制 → 绳子最右端自动挂上新卡片：`R7 captured Text owner=none total=1`（自动，无需人工）。日志只记类型和条数，**不记剪贴板正文，也不记内容哈希**
 - [ ] **G5-a2** 启动即读取现有剪贴板：复制一段文字 → 完全退出 Clipline → 重新启动 → 展开绳子，第一张就是那段文字（日志 `R7 startup captured … total=1`）
 - [ ] **G5-a3** 启动时剪贴板里是带隐私标记的内容（例如密码管理器刚复制的密码，或 `--copy-text "x" --with-ignore` 模拟）→ 不入绳（日志 `R7 BLOCKED … source=startup`）
 - [x] **G5-b** 再复制同一段内容 → `R7 duplicate skipped`，不重复挂：`duplicates=1`
